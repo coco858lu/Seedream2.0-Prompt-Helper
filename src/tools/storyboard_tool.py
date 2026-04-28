@@ -278,15 +278,18 @@ def generate_storyboard(
         # 组合成16宫格
         storyboard_img = create_16_grid_layout(images, labels)
 
-        # 保存图片
-        output_path = "/tmp/storyboard_16_grid.png"
+        # 保存图片到 assets 目录
+        import uuid
+        filename = f"storyboard_{uuid.uuid4().hex[:8]}.png"
+        workspace_path = os.getenv("COZE_WORKSPACE_PATH", "/workspace/projects")
+        output_path = os.path.join(workspace_path, "assets", filename)
         storyboard_img.save(output_path, quality=95)
 
-        # TODO: 上传到对象存储，这里简化处理
-        # 实际项目中应该调用存储上传接口
+        # 构造正确的 URL 格式
+        file_path = f"assets/{filename}"
+        image_url = f"Image: [{file_path}]"
 
-        # 返回本地路径（实际应该返回对象存储URL）
-        return f"16宫格分镜已生成，包含16个关键帧场景。"
+        return f"{image_url}\n\n📋 16宫格分镜已生成，包含16个关键帧场景：开场4帧、发展4帧、高潮4帧、结尾4帧。"
 
     except Exception as e:
         return f"生成16宫格分镜失败: {str(e)}"
