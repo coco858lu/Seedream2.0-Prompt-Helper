@@ -9,6 +9,7 @@ from langchain_core.messages import AnyMessage, AIMessage
 from langchain_core.runnables import RunnableConfig
 
 from storage.memory.memory_saver import get_memory_saver
+from tools.storyboard_tool import generate_storyboard
 
 LLM_CONFIG = "config/agent_llm_config.json"
 
@@ -25,6 +26,10 @@ class AgentState(MessagesState):
 def split_message_output(content: str) -> list:
     """
     将 Agent 的输出按照特殊标记拆分成多个独立的消息内容
+
+    支持两种格式:
+    1. 两部分: 分析内容 + 提示词
+    2. 三部分: 分析内容(包含分镜) + 提示词
 
     Args:
         content: Agent 的原始输出内容
@@ -145,10 +150,11 @@ class AgentWrapper:
         # 注意：流式输出暂不支持消息拆分
         yield from self._base_agent.stream(input_data, config=config, **kwargs)
 
-    def astream(self, input_data: dict, config: RunnableConfig, **kwargs):
+    async def astream(self, input_data: dict, config: RunnableConfig, **kwargs):
         """异步流式调用 Agent"""
         # 注意：流式输出暂不支持消息拆分
-        yield from self._base_agent.astream(input_data, config=config, **kwargs)
+        async for chunk in self._base_agent.astream(input_data, config=config, **kwargs):
+            yield chunk
 
     async def ainvoke(self, input_data: dict, config: RunnableConfig, **kwargs):
         """异步调用 Agent 并后处理输出"""
@@ -183,6 +189,7 @@ def build_agent(ctx=None):
     2. 根据上传的图片智能分析美术风格并优化提示词
     3. 支持多模态输入(文本+图片)
     4. 输出会自动拆分为两个独立的对话泡泡（分析内容 + 优化后的提示词）
+    5. 支持生成16宫格视频分镜（当用户要求时）
     """
     workspace_path = os.getenv("COZE_WORKSPACE_PATH", "/workspace/projects")
     config_path = os.path.join(workspace_path, LLM_CONFIG)
@@ -207,11 +214,14 @@ def build_agent(ctx=None):
         }
     )
 
+    # 准备工具列表
+    tools = [generate_storyboard]
+
     # 创建基础的 Agent
     base_agent = create_agent(
         model=llm,
         system_prompt=cfg.get("sp"),
-        tools=[],
+        tools=tools,
         checkpointer=get_memory_saver(),
         state_schema=AgentState,
     )
